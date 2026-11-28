@@ -2,6 +2,8 @@ package com.deepan.orderpay.catalog.controller;
 
 import com.deepan.orderpay.catalog.dto.*;
 import com.deepan.orderpay.catalog.exception.ApiError;
+import com.deepan.orderpay.catalog.security.AdminOnly;
+import com.deepan.orderpay.catalog.security.AnyUser;
 import com.deepan.orderpay.catalog.service.ProductService;
 import com.deepan.orderpay.catalog.service.StockReservationService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -30,6 +32,7 @@ public class ProductController {
     private final ProductService productService;
     private final StockReservationService stockReservationService;
 
+    @AdminOnly
     @PostMapping
     public ResponseEntity<ProductResponse> create(@Valid @RequestBody ProductRequest request) {
         ProductResponse created = productService.create(request);
@@ -38,6 +41,7 @@ public class ProductController {
         return ResponseEntity.created(location).body(created);       // 201 + Location header
     }
 
+    @AnyUser
     @Operation(summary = "Get a product by id")
     @ApiResponse(responseCode = "404", description = "Product not found",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
@@ -46,6 +50,7 @@ public class ProductController {
         return ResponseEntity.ok(productService.getById(id));        // 200
     }
 
+    @AnyUser
     @Operation(
             summary = "Search products with filters, paging and sorting"
     )
@@ -60,18 +65,21 @@ public class ProductController {
         return ResponseEntity.ok(productService.search(criteria, pageable));
     }
 
+    @AdminOnly
     @PutMapping("/{id}")
     public ResponseEntity<ProductResponse> update(@PathVariable Long id,
                                                   @Valid @RequestBody ProductRequest request) {
         return ResponseEntity.ok(productService.update(id, request)); // 200
     }
 
+    @AdminOnly
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         productService.delete(id);
         return ResponseEntity.noContent().build();                   // 204
     }
 
+    @AdminOnly
     @Operation(summary = "Partially update a product (only the fields sent)")
     @PatchMapping("/{id}")
     public ResponseEntity<ProductResponse> patch(@PathVariable Long id,
@@ -79,11 +87,15 @@ public class ProductController {
         return ResponseEntity.ok(productService.patch(id, request));
     }
 
+    @AdminOnly
     @GetMapping("/reports/cheapest-per-category")
     public ResponseEntity<List<CheapestProductResponse>>
     cheapestPerCategory() {
         return ResponseEntity.ok(productService.cheapestPerCategory());
     }
+
+
+    @AdminOnly
     @GetMapping("/reports/low-stock")
     public ResponseEntity<PageResponse<ProductResponse>> lowStock(
             @RequestParam(defaultValue = "5") int threshold,
@@ -94,12 +106,14 @@ public class ProductController {
     }
 
 
+    @AdminOnly
     @GetMapping("/reports/price-stats")
     public ResponseEntity<List<CategoryPriceStats>> priceStats() {
         return ResponseEntity.ok(
                 productService.priceStats());
     }
 
+    @AdminOnly
     @PostMapping("/{id}/stock-reservations")
     public ResponseEntity<StockReservationResponse> reserveStock(
             @PathVariable Long id,

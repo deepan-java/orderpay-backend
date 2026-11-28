@@ -19,6 +19,9 @@ import org.springframework.security.config.annotation.authentication.configurati
 import org.springframework.security.config.Customizer;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
 
 @Configuration
 @EnableWebSecurity
@@ -45,10 +48,30 @@ public class SecurityConfig {
     ) throws Exception {
 
         http
+                .cors(Customizer.withDefaults())
+
                 .csrf(csrf -> csrf.disable())
 
                 .sessionManagement(s ->
-                        s.sessionCreationPolicy(SessionCreationPolicy.STATELESS)
+                        s.sessionCreationPolicy(
+                                SessionCreationPolicy.STATELESS
+                        )
+                )
+                .headers(headers -> headers
+
+                        .referrerPolicy(referrer -> referrer.policy(
+                                ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER
+                        ))
+
+                        .addHeaderWriter(
+                                new DelegatingRequestMatcherHeaderWriter(
+                                        request -> request.getRequestURI().startsWith("/api/"),
+                                        new StaticHeadersWriter(
+                                                "Content-Security-Policy",
+                                                "default-src 'none'; frame-ancestors 'none'"
+                                        )
+                                )
+                        )
                 )
 
                 .exceptionHandling(e -> e

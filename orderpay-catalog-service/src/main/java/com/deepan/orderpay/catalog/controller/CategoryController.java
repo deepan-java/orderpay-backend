@@ -1,6 +1,8 @@
 package com.deepan.orderpay.catalog.controller;
 
 import com.deepan.orderpay.catalog.dto.*;
+import com.deepan.orderpay.catalog.security.AdminOnly;
+import com.deepan.orderpay.catalog.security.AnyUser;
 import com.deepan.orderpay.catalog.service.CategoryService;
 import com.deepan.orderpay.catalog.service.ProductService;
 import jakarta.validation.Valid;
@@ -20,6 +22,7 @@ import java.util.List;
 public class CategoryController {
     private final CategoryService categoryService;
     private final ProductService productService;
+    @AdminOnly
     @PostMapping
     public ResponseEntity<CategoryResponse> create(@Valid @RequestBody CategoryRequest request) {
         CategoryResponse created = categoryService.create(request);
@@ -28,28 +31,33 @@ public class CategoryController {
         return ResponseEntity.created(location).body(created);
     }
 
+    @AnyUser
     @GetMapping("/{id}")
     public ResponseEntity<CategoryResponse> getById(@PathVariable Long id){
         return ResponseEntity.ok(categoryService.getById(id));
     }
 
+    @AnyUser
     @GetMapping
     public ResponseEntity<List<CategoryResponse>> getAll(){
         return ResponseEntity.ok(categoryService.getAll());
     }
 
+    @AdminOnly
     @PutMapping("/{id}")
     public ResponseEntity<CategoryResponse> update(@PathVariable Long id,
                                                    @Valid @RequestBody CategoryRequest request) {
         return ResponseEntity.ok(categoryService.update(id, request));   // 200
     }
 
+    @AdminOnly
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         categoryService.delete(id);
         return ResponseEntity.noContent().build();                  // 204
     }
 
+    @AnyUser
     @GetMapping("/{id}/products")
     public ResponseEntity<PageResponse<ProductResponse>> products(
             @PathVariable Long id,
@@ -57,11 +65,13 @@ public class CategoryController {
         return ResponseEntity.ok(productService.searchByCategory(id, pageable));
     }
 
+    @AdminOnly
     @GetMapping("/product-counts")
     public ResponseEntity<List<CategoryProductCount>> productCounts() {
         return ResponseEntity.ok(categoryService.productCounts());
     }
 
+    @AdminOnly
     @PostMapping("/{id}/price-adjustments")
     public ResponseEntity<PriceAdjustmentResult> adjustPrices(
             @PathVariable Long id,

@@ -28,6 +28,12 @@ import org.springframework.security.web.SecurityFilterChain;
 import javax.crypto.spec.SecretKeySpec;
 import java.util.Base64;
 
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.web.header.writers.DelegatingRequestMatcherHeaderWriter;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
+import org.springframework.security.web.header.writers.StaticHeadersWriter;
+
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -43,11 +49,29 @@ public class SecurityConfig {
     ) throws Exception {
 
         http
+                .cors(Customizer.withDefaults())
+
                 .csrf(csrf -> csrf.disable())
 
                 .sessionManagement(s ->
                         s.sessionCreationPolicy(
                                 SessionCreationPolicy.STATELESS
+                        )
+                )
+                .headers(headers -> headers
+
+                        .referrerPolicy(referrer -> referrer.policy(
+                                ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER
+                        ))
+
+                        .addHeaderWriter(
+                                new DelegatingRequestMatcherHeaderWriter(
+                                        request -> request.getRequestURI().startsWith("/api/"),
+                                        new StaticHeadersWriter(
+                                                "Content-Security-Policy",
+                                                "default-src 'none'; frame-ancestors 'none'"
+                                        )
+                                )
                         )
                 )
 
@@ -56,14 +80,56 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler)
                 )
 
+
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
                                 "/v3/api-docs/**",
                                 "/swagger-ui/**",
                                 "/swagger-ui.html"
                         ).permitAll()
-                        .anyRequest().authenticated()
+
+                        // 1. Sensitive GET endpoints must come first
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/reports/**",
+                                "/api/v1/products/reports/**",
+                                "/api/v1/categories/product-counts"
+                        ).hasRole("ADMIN")
+
+                        // 2. Other GET endpoints
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/**"
+                        ).hasAnyRole("USER", "ADMIN")
+
+                        // 3. All POST endpoints
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/**"
+                        ).hasRole("ADMIN")
+
+                        // 4. All PUT endpoints
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/**"
+                        ).hasRole("ADMIN")
+
+                        // 5. All PATCH endpoints
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/**"
+                        ).hasRole("ADMIN")
+
+                        // 6. All DELETE endpoints
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/api/v1/**"
+                        ).hasRole("ADMIN")
+
+                        // 7. Default deny
+                        .anyRequest().denyAll()
                 )
+
 
                 .oauth2ResourceServer(oauth -> oauth
                         .authenticationEntryPoint(entryPoint)

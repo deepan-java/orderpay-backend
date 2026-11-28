@@ -38,6 +38,9 @@ app:
       issuer: orderpay-auth-service
   aop:
     slow-threshold-ms: 150
+  cors:
+    allowed-origins:
+      - http://localhost:3000
 
 logging:
   level:

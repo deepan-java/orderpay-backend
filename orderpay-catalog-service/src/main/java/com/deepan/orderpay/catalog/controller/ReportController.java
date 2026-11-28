@@ -3,6 +3,7 @@ package com.deepan.orderpay.catalog.controller;
 import com.deepan.orderpay.catalog.dto.CategoryStockValue;
 import com.deepan.orderpay.catalog.dto.InventorySummary;
 import com.deepan.orderpay.catalog.dto.TopProduct;
+import com.deepan.orderpay.catalog.security.AdminOnly;
 import com.deepan.orderpay.catalog.service.ProductReportService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+@AdminOnly
 @RestController
 @RequestMapping("/api/v1/reports")
 @RequiredArgsConstructor
