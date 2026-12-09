@@ -19,7 +19,6 @@ public class CartController {
 
     @GetMapping("/{userId}")
     public Cart getCart(@PathVariable Long userId) {
-
         return cartService.getCart(userId);
     }
 
@@ -39,7 +38,6 @@ public class CartController {
             @PathVariable Long userId,
             @PathVariable Long productId,
             @RequestParam Integer quantity) {
-
         return cartService.updateItemQuantity(
                 userId, productId, quantity
         );
