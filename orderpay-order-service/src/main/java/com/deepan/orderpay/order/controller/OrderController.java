@@ -2,8 +2,10 @@
 package com.deepan.orderpay.order.controller;
 
 import com.deepan.orderpay.order.dto.OrderResponse;
+import com.deepan.orderpay.order.dto.UpdateOrderStatusRequest;
 import com.deepan.orderpay.order.entity.Order;
 import com.deepan.orderpay.order.service.OrderService;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -31,5 +33,16 @@ public class OrderController {
             @RequestHeader(HttpHeaders.AUTHORIZATION) String authorization) {
 
         return orderService.placeOrder(userId, authorization);
+    }
+
+    @PatchMapping("/{orderId}/status")
+    public OrderResponse updateOrderStatus(
+            @PathVariable Long orderId,
+            @Valid @RequestBody UpdateOrderStatusRequest request) {
+
+        return orderService.updateOrderStatus(
+                orderId,
+                request.status()
+        );
     }
 }

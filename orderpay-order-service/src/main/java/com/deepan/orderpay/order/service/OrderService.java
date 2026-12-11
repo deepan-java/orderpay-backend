@@ -13,6 +13,9 @@ import com.deepan.orderpay.order.repository.CartRepository;
 import com.deepan.orderpay.order.repository.OrderRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.deepan.orderpay.order.entity.OrderStatus;
+import com.deepan.orderpay.order.state.OrderState;
+import com.deepan.orderpay.order.state.OrderStateFactory;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -52,7 +55,7 @@ public class OrderService {
         // 3. Create a new Order
         Order order = new Order();
         order.setUserId(userId);
-        order.setStatus("CREATED");
+        order.setStatus(OrderStatus.CREATED);
         order.setCreatedAt(LocalDateTime.now());
 
         BigDecimal total = BigDecimal.ZERO;
@@ -113,7 +116,7 @@ public class OrderService {
                 savedOrder.getId(),
                 savedOrder.getUserId(),
                 savedOrder.getTotalAmount(),
-                savedOrder.getStatus(),
+                savedOrder.getStatus().name(),
                 savedOrder.getCreatedAt(),
                 itemResponses
         );
@@ -126,5 +129,55 @@ public class OrderService {
             item.setOrder(order);
         }
         return orderRepository.save(order);
+    }
+
+    @Transactional
+    public OrderResponse updateOrderStatus(
+            Long orderId,
+            OrderStatus newStatus) {
+
+        // 1. Find the order
+        Order order = orderRepository.findById(orderId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("Order not found"));
+
+        // 2. Identify the current state
+        OrderState currentState =
+                OrderStateFactory.getState(order.getStatus());
+
+        // 3. Validate the transition
+        if (!currentState.canTransitionTo(newStatus)) {
+            throw new IllegalArgumentException(
+                    "Invalid order status transition: "
+                            + order.getStatus() + " -> " + newStatus
+            );
+        }
+
+        // 4. Update the status
+        order.setStatus(newStatus);
+
+        // 5. Save the updated order
+        Order savedOrder = orderRepository.save(order);
+
+        // 6. Convert Order entity into response DTO
+        List<OrderItemResponse> itemResponses =
+                savedOrder.getItems().stream()
+                        .map(item -> new OrderItemResponse(
+                                item.getProductId(),
+                                item.getProductName(),
+                                item.getQuantity(),
+                                item.getUnitPrice(),
+                                item.getSubtotal()
+                        ))
+                        .toList();
+
+        return new OrderResponse(
+                savedOrder.getId(),
+                savedOrder.getUserId(),
+                savedOrder.getTotalAmount(),
+                savedOrder.getStatus().name(),
+                savedOrder.getCreatedAt(),
+                itemResponses
+        );
     }
 }
