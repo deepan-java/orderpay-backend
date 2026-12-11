@@ -16,6 +16,14 @@ import org.springframework.transaction.annotation.Transactional;
 import com.deepan.orderpay.order.entity.OrderStatus;
 import com.deepan.orderpay.order.state.OrderState;
 import com.deepan.orderpay.order.state.OrderStateFactory;
+import com.deepan.orderpay.order.dto.OrderHistoryResponse;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import com.deepan.orderpay.order.dto.OrderStatusSummaryResponse;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -179,5 +187,83 @@ public class OrderService {
                 savedOrder.getCreatedAt(),
                 itemResponses
         );
+    }
+
+    @Transactional(readOnly = true)
+    public Page<OrderHistoryResponse> getOrderHistory(
+            Long userId,
+            int page,
+            int size,
+            String sortBy,
+            String direction) {
+
+        // 1. Validate pagination inputs
+        if (page < 0) {
+            throw new IllegalArgumentException(
+                    "Page number cannot be negative"
+            );
+        }
+
+        if (size <= 0 || size > 50) {
+            throw new IllegalArgumentException(
+                    "Page size must be between 1 and 50"
+            );
+        }
+
+        // 2. Determine sorting direction
+        Sort sort = direction.equalsIgnoreCase("ASC")
+                ? Sort.by(sortBy).ascending()
+                : Sort.by(sortBy).descending();
+
+        // 3. Create pagination request
+        Pageable pageable = PageRequest.of(page, size, sort);
+
+        // 4. Fetch paginated orders from database
+        Page<Order> orders =
+                orderRepository.findByUserId(userId, pageable);
+
+        // 5. Convert Order entities into DTOs
+        return orders.map(order -> new OrderHistoryResponse(
+                order.getId(),
+                order.getTotalAmount(),
+                order.getStatus().name(),
+                order.getCreatedAt()
+        ));
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, OrderStatusSummaryResponse> getOrderStatusSummary(
+            Long userId) {
+
+        // 1. Fetch all orders belonging to this customer
+        List<Order> orders = orderRepository.findAllByUserId(userId);
+
+        // 2. Group orders based on their status
+        Map<OrderStatus, List<Order>> groupedOrders =
+                orders.stream()
+                        .collect(Collectors.groupingBy(Order::getStatus));
+
+        // 3. Prepare the final summary
+        Map<String, OrderStatusSummaryResponse> summary = new java.util.HashMap<>();
+
+        // 4. Process each status group
+        groupedOrders.forEach((status, statusOrders) -> {
+
+            // Calculate total amount for this status
+            BigDecimal totalAmount = statusOrders.stream()
+                    .map(Order::getTotalAmount)
+                    .reduce(BigDecimal.ZERO, BigDecimal::add);
+
+            // Count orders and store the summary
+            summary.put(
+                    status.name(),
+                    new OrderStatusSummaryResponse(
+                            statusOrders.size(),
+                            totalAmount
+                    )
+            );
+        });
+
+        return summary;
     }
 }
