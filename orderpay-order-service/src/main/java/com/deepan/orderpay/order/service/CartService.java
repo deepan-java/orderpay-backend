@@ -1,6 +1,8 @@
 
 package com.deepan.orderpay.order.service;
 
+import com.deepan.orderpay.order.dto.CartItemResponse;
+import com.deepan.orderpay.order.dto.CartResponse;
 import com.deepan.orderpay.order.entity.Cart;
 import com.deepan.orderpay.order.entity.CartItem;
 import com.deepan.orderpay.order.repository.CartRepository;
@@ -8,6 +10,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class CartService {
@@ -20,18 +24,17 @@ public class CartService {
 
 
     @Transactional(readOnly = true)
-    public Cart getCart(Long userId) {
-
-        // Find the user's cart
-        return cartRepository.findByUserId(userId)
+    public CartResponse getCart(Long userId) {
+        Cart cart = cartRepository.findByUserId(userId)
                 .orElseThrow(() ->
                         new IllegalArgumentException("Cart not found")
                 );
+        return toResponse(cart);
     }
 
 
     @Transactional
-    public Cart addItem(Long userId, Long productId, Integer quantity) {
+    public CartResponse  addItem(Long userId, Long productId, Integer quantity) {
 
         // 1. Validate input
         if (userId == null || userId <= 0 ||
@@ -77,12 +80,13 @@ public class CartService {
         cart.setUpdatedAt(LocalDateTime.now());
 
         // 7. Save the cart and its items
-        return cartRepository.save(cart);
+        Cart savedCart = cartRepository.save(cart);
+        return toResponse(savedCart);
     }
 
 
     @Transactional
-    public Cart updateItemQuantity(
+    public CartResponse  updateItemQuantity(
             Long userId,
             Long productId,
             Integer quantity) {
@@ -119,12 +123,13 @@ public class CartService {
         cart.setUpdatedAt(LocalDateTime.now());
 
         // 6. Save the updated cart
-        return cartRepository.save(cart);
+        Cart savedCart = cartRepository.save(cart);
+        return toResponse(savedCart);
     }
 
 
     @Transactional
-    public Cart removeItem(Long userId, Long productId) {
+    public CartResponse  removeItem(Long userId, Long productId) {
 
         // 1. Find the user's cart
         Cart cart = cartRepository.findByUserId(userId)
@@ -151,8 +156,27 @@ public class CartService {
         cart.setUpdatedAt(LocalDateTime.now());
 
         // 5. Save the cart
-        return cartRepository.save(cart);
+        Cart savedCart = cartRepository.save(cart);
+        return toResponse(savedCart);
     }
 
+    private CartResponse toResponse(Cart cart) {
+
+        List<CartItemResponse> items = cart.getItems()
+                .stream()
+                .map(item -> new CartItemResponse(
+                        item.getProductId(),
+                        item.getQuantity()
+                ))
+                .collect(Collectors.toList());
+
+        return new CartResponse(
+                cart.getId(),
+                cart.getUserId(),
+                cart.getCreatedAt(),
+                cart.getUpdatedAt(),
+                items
+        );
+    }
 
 }

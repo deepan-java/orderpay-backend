@@ -2,6 +2,7 @@ package com.deepan.orderpay.catalog.config;
 
 import com.deepan.orderpay.catalog.security.ApiAccessDeniedHandler;
 import com.deepan.orderpay.catalog.security.ApiAuthenticationEntryPoint;
+import com.deepan.orderpay.catalog.security.InternalServiceKeyFilter;
 import com.deepan.orderpay.catalog.security.JwtProperties;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -34,6 +35,8 @@ import org.springframework.security.web.header.writers.DelegatingRequestMatcherH
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 import org.springframework.security.web.header.writers.StaticHeadersWriter;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -45,7 +48,8 @@ public class SecurityConfig {
             HttpSecurity http,
             ApiAuthenticationEntryPoint entryPoint,
             ApiAccessDeniedHandler accessDeniedHandler,
-            JwtAuthenticationConverter jwtAuthenticationConverter
+            JwtAuthenticationConverter jwtAuthenticationConverter,
+            InternalServiceKeyFilter internalServiceKeyFilter
     ) throws Exception {
 
         http
@@ -80,6 +84,11 @@ public class SecurityConfig {
                         .accessDeniedHandler(accessDeniedHandler)
                 )
 
+                .addFilterAfter(
+                        internalServiceKeyFilter,
+                        BearerTokenAuthenticationFilter.class
+                )
+
 
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
@@ -103,10 +112,21 @@ public class SecurityConfig {
                         ).hasAnyRole("USER", "ADMIN")
 
                         // 3. All POST endpoints
+                        // 3. Stock reservation and release: SERVICE only
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/v1/**"
-                        ).hasRole("ADMIN")
+                                "/api/v1/products/*/stock-reservations"
+                        ).hasRole("SERVICE")
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/products/*/stock-releases"
+                        ).hasRole("SERVICE")
+                                // Other POST endpoints remain ADMIN-only
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/v1/**"
+                                ).hasRole("ADMIN")
 
                         // 4. All PUT endpoints
                         .requestMatchers(
@@ -142,6 +162,13 @@ public class SecurityConfig {
                 );
 
         return http.build();
+    }
+
+    @Bean
+    public InternalServiceKeyFilter internalServiceKeyFilter(
+            @Value("${app.security.internal-service-key}") String internalKey) {
+
+        return new InternalServiceKeyFilter(internalKey);
     }
 
     @Bean

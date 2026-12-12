@@ -104,4 +104,19 @@ public interface ProductRepository extends JpaRepository<Product, Long> , JpaSpe
     @Query("select p.stockQuantity from Product p where p.id = :id")
     int findStockById(@Param("id") Long id);
 
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+        update versioned Product p
+        set p.stockQuantity = p.stockQuantity + :quantity,
+            p.updatedAt = :now
+        where p.id = :id
+    """)
+    int incrementStock(
+            @Param("id") Long id,
+            @Param("quantity") int quantity,
+            @Param("now") Instant now
+    );
+
+
 }

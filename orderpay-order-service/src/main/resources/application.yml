@@ -1,3 +1,4 @@
+
 server:
   port: 8083
 
@@ -18,3 +19,7 @@ spring:
     properties:
       hibernate:
         format_sql: true
+
+app:
+  security:
+    internal-service-key: ${ORDERPAY_INTERNAL_SERVICE_KEY}

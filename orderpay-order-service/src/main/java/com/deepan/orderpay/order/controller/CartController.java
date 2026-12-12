@@ -1,7 +1,7 @@
 
 package com.deepan.orderpay.order.controller;
 
-import com.deepan.orderpay.order.entity.Cart;
+import com.deepan.orderpay.order.dto.CartResponse;
 import com.deepan.orderpay.order.service.CartService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
@@ -16,25 +16,22 @@ public class CartController {
         this.cartService = cartService;
     }
 
-
     @GetMapping("/{userId}")
-    public Cart getCart(@PathVariable Long userId) {
+    public CartResponse getCart(@PathVariable Long userId) {
         return cartService.getCart(userId);
     }
 
-
     @PostMapping("/{userId}/items")
     @ResponseStatus(HttpStatus.CREATED)
-    public Cart addItem(
+    public CartResponse addItem(
             @PathVariable Long userId,
             @RequestParam Long productId,
             @RequestParam Integer quantity) {
-
         return cartService.addItem(userId, productId, quantity);
     }
 
     @PatchMapping("/{userId}/items/{productId}")
-    public Cart updateItemQuantity(
+    public CartResponse updateItemQuantity(
             @PathVariable Long userId,
             @PathVariable Long productId,
             @RequestParam Integer quantity) {
@@ -43,13 +40,10 @@ public class CartController {
         );
     }
 
-
     @DeleteMapping("/{userId}/items/{productId}")
-    public Cart removeItem(
+    public CartResponse removeItem(
             @PathVariable Long userId,
             @PathVariable Long productId) {
         return cartService.removeItem(userId, productId);
     }
-
-
 }

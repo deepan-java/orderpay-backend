@@ -2,9 +2,7 @@
 package com.deepan.orderpay.order.service;
 
 import com.deepan.orderpay.order.client.CatalogClient;
-import com.deepan.orderpay.order.dto.OrderItemResponse;
-import com.deepan.orderpay.order.dto.OrderResponse;
-import com.deepan.orderpay.order.dto.ProductResponse;
+import com.deepan.orderpay.order.dto.*;
 import com.deepan.orderpay.order.entity.Cart;
 import com.deepan.orderpay.order.entity.CartItem;
 import com.deepan.orderpay.order.entity.Order;
@@ -16,12 +14,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.deepan.orderpay.order.entity.OrderStatus;
 import com.deepan.orderpay.order.state.OrderState;
 import com.deepan.orderpay.order.state.OrderStateFactory;
-import com.deepan.orderpay.order.dto.OrderHistoryResponse;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
-import com.deepan.orderpay.order.dto.OrderStatusSummaryResponse;
+
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -47,9 +44,10 @@ public class OrderService {
         this.catalogClient = catalogClient;
     }
 
+
     @Transactional
     public OrderResponse placeOrder(Long userId, String authorization) {
-
+        List<ReservedStock> reservedStocks = new ArrayList<>();
         // 1. Find the customer's cart
         Cart cart = cartRepository.findByUserId(userId)
                 .orElseThrow(() ->
@@ -73,7 +71,10 @@ public class OrderService {
 
             // Fetch current product details from Catalog Service
             ProductResponse product =
-                    catalogClient.getProductById(cartItem.getProductId(),authorization);
+                    catalogClient.getProductById(
+                            cartItem.getProductId(),
+                            authorization
+                    );
 
             // Calculate subtotal
             BigDecimal subtotal = product.price()
@@ -82,6 +83,18 @@ public class OrderService {
             // Add subtotal to order total
             total = total.add(subtotal);
 
+            // Reserve stock from Catalog Service
+            StockReservationResponse reservation =
+                    catalogClient.reserveStock(
+                            cartItem.getProductId(),
+                            cartItem.getQuantity()
+                    );
+            reservedStocks.add(
+                    new ReservedStock(
+                            cartItem.getProductId(),
+                            cartItem.getQuantity()
+                    )
+            );
             // Create an OrderItem snapshot
             OrderItem orderItem = new OrderItem();
             orderItem.setProductId(product.id());
@@ -100,7 +113,7 @@ public class OrderService {
         // 6. Save order and all its items
         Order savedOrder = orderRepository.save(order);
 
-        // 7. Clear cart items after order creation
+        // 7. Clear cart items after successful order creation
         for (CartItem item : new ArrayList<>(cart.getItems())) {
             cart.removeItem(item);
         }
@@ -129,6 +142,7 @@ public class OrderService {
                 itemResponses
         );
     }
+
 
     // Existing learning-only method; keep it for now.
     @Transactional

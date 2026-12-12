@@ -293,4 +293,33 @@ public class ProductServiceImpl implements ProductService {
                 product.getStockQuantity()
         );
     }
+
+
+    @Override
+    @Transactional
+    public StockReleaseResponse releaseStockAtomic(
+            Long id,
+            int quantity) {
+        if (quantity <= 0) {
+            throw new InvalidRequestException(
+                    "quantity must be positive"
+            );
+        }
+        int updated = productRepository.incrementStock(
+                id,
+                quantity,
+                Instant.now()
+        );
+        if (updated == 0) {
+            throw new ResourceNotFoundException("Product", id);
+        }
+        int remainingStock =
+                productRepository.findStockById(id);
+        return new StockReleaseResponse(
+                Math.toIntExact(id),
+                quantity,
+                remainingStock
+        );
+    }
+
 }

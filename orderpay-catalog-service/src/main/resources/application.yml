@@ -36,6 +36,7 @@ app:
     jwt:
       secret: ${JWT_SECRET}
       issuer: orderpay-auth-service
+    internal-service-key: ${ORDERPAY_INTERNAL_SERVICE_KEY}
   aop:
     slow-threshold-ms: 150
   cors:
