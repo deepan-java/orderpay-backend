@@ -1,0 +1,21 @@
+
+server:
+  port: 8084
+
+spring:
+  application:
+    name: orderpay-payment-service
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/orderpay_payment
+    username: postgres
+    password: ${DB_PASSWORD}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true

@@ -27,6 +27,7 @@
         <module>orderpay-auth-service</module>
         <module>orderpay-order-service</module>
         <module>orderpay-order-service</module>
+        <module>orderpay-payment-service</module>
     </modules>
 
 </project>
