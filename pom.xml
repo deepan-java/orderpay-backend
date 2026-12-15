@@ -6,6 +6,7 @@
 
     <modelVersion>4.0.0</modelVersion>
 
+    <!-- Spring Boot Parent -->
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
@@ -20,14 +21,29 @@
 
     <properties>
         <java.version>21</java.version>
+        <spring-cloud.version>2025.1.5</spring-cloud.version>
     </properties>
 
+    <!-- Spring Cloud Dependency Management -->
+    <dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>org.springframework.cloud</groupId>
+                <artifactId>spring-cloud-dependencies</artifactId>
+                <version>${spring-cloud.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
+    <!-- Microservices Modules -->
     <modules>
         <module>orderpay-catalog-service</module>
         <module>orderpay-auth-service</module>
         <module>orderpay-order-service</module>
-        <module>orderpay-order-service</module>
         <module>orderpay-payment-service</module>
+        <module>orderpay-api-gateway</module>
     </modules>
 
 </project>
