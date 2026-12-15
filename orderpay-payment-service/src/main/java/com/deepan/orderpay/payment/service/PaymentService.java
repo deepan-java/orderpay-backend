@@ -1,8 +1,10 @@
 package com.deepan.orderpay.payment.service;
 
+import com.deepan.orderpay.payment.dto.PaymentStatusCountResponse;
 import com.deepan.orderpay.payment.entity.Payment;
 import com.deepan.orderpay.payment.dto.PaymentRequest;
 import com.deepan.orderpay.payment.dto.PaymentResponse;
+import com.deepan.orderpay.payment.repository.PaymentJdbcRepository;
 import org.springframework.http.HttpStatus;
 import com.deepan.orderpay.payment.entity.PaymentMethod;
 import com.deepan.orderpay.payment.entity.PaymentStatus;
@@ -11,15 +13,25 @@ import org.springframework.web.server.ResponseStatusException;
 import com.deepan.orderpay.payment.repository.PaymentRepository;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
+import java.util.List;
+
 @Service
 public class PaymentService {
 
     private final PaymentRepository paymentRepository;
+    private final PaymentJdbcRepository paymentJdbcRepository;
 
-    public PaymentService(PaymentRepository paymentRepository) {
+    public PaymentService(
+            PaymentRepository paymentRepository,
+            PaymentJdbcRepository paymentJdbcRepository) {
         this.paymentRepository = paymentRepository;
+        this.paymentJdbcRepository = paymentJdbcRepository;
     }
 
+    public List<PaymentResponse> getPaymentHistory(Long orderId,int size,int offset) {
+        return paymentJdbcRepository.findPaymentsByOrderId(orderId, size, offset);
+    }
 
     public PaymentResponse processPayment(
             PaymentRequest request,
@@ -94,6 +106,14 @@ public class PaymentService {
                     return existingPayment;
                 })
                 .orElse(null);
+    }
+
+    public BigDecimal getTotalSuccessfulPaymentAmount() {
+        return paymentJdbcRepository.getTotalSuccessfulPaymentAmount();
+    }
+
+    public PaymentStatusCountResponse getPaymentStatusCounts() {
+        return paymentJdbcRepository.getPaymentStatusCounts();
     }
 
 
