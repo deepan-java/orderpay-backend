@@ -16,16 +16,34 @@ import reactor.core.publisher.Mono;
 public class UserContextFilter implements GlobalFilter, Ordered {
 
 
+
     @Override
     public Mono<Void> filter(
             ServerWebExchange exchange,
             GatewayFilterChain chain) {
 
+        // First remove user headers supplied by the client.
+        ServerHttpRequest sanitizedRequest = exchange.getRequest()
+                .mutate()
+                .headers(headers -> {
+                    headers.remove("X-User-Id");
+                    headers.remove("X-User-Email");
+                    headers.remove("X-User-Roles");
+                })
+                .build();
+
+        ServerWebExchange sanitizedExchange = exchange.mutate()
+                .request(sanitizedRequest)
+                .build();
+
+        // Read the authenticated user's security context.
         return ReactiveSecurityContextHolder.getContext()
                 .map(context -> context.getAuthentication())
                 .filter(authentication ->
                         authentication instanceof JwtAuthenticationToken)
                 .cast(JwtAuthenticationToken.class)
+
+                // Extract claims and add trusted headers.
                 .map(jwtAuthentication -> {
 
                     String userId = jwtAuthentication.getToken()
@@ -37,28 +55,25 @@ public class UserContextFilter implements GlobalFilter, Ordered {
                     String roles = String.join(",",
                             jwtAuthentication.getToken()
                                     .getClaimAsStringList("roles"));
-
-                    ServerHttpRequest request = exchange.getRequest()
+                    ServerHttpRequest request = sanitizedExchange
+                            .getRequest()
                             .mutate()
                             .headers(headers -> {
-                                headers.remove("X-User-Id");
-                                headers.remove("X-User-Email");
-                                headers.remove("X-User-Roles");
-
                                 headers.set("X-User-Id", userId);
                                 headers.set("X-User-Email", email);
                                 headers.set("X-User-Roles", roles);
                             })
                             .build();
-
-                    return exchange.mutate()
+                    return sanitizedExchange.mutate()
                             .request(request)
                             .build();
                 })
-                .flatMap(updatedExchange -> chain.filter(updatedExchange)
-                )
-                .switchIfEmpty(Mono.defer(() -> chain.filter(exchange)));
+                // If there is no JWT authentication, use the sanitized request.
+                .defaultIfEmpty(sanitizedExchange)
+                // Forward exactly once.
+                .flatMap(chain::filter);
     }
+
 
 
     @Override
