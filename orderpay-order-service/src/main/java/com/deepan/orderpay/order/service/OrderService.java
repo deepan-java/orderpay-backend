@@ -23,17 +23,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-//Kafka
+// Kafka
 import com.deepan.orderpay.order.event.OrderCreatedEvent;
 import com.deepan.orderpay.order.producer.OrderEventProducer;
 
 @Service
-public class    OrderService {
+public class OrderService {
 
     private final OrderRepository orderRepository;
     private final CartRepository cartRepository;
     private final CatalogClient catalogClient;
-    private final PaymentCircuitBreakerService paymentCircuitBreakerService;
     private final OrderPersistenceService orderPersistenceService;
     private final OrderEventProducer orderEventProducer;
 
@@ -41,19 +40,17 @@ public class    OrderService {
             OrderRepository orderRepository,
             CartRepository cartRepository,
             CatalogClient catalogClient,
-            PaymentCircuitBreakerService paymentCircuitBreakerService,
             OrderPersistenceService orderPersistenceService,
             OrderEventProducer orderEventProducer) {
 
         this.orderRepository = orderRepository;
         this.cartRepository = cartRepository;
         this.catalogClient = catalogClient;
-        this.paymentCircuitBreakerService = paymentCircuitBreakerService;
         this.orderPersistenceService = orderPersistenceService;
         this.orderEventProducer = orderEventProducer;
     }
 
-    // Place order and process payment
+    // Place order and process payment asynchronously
     public OrderResponse placeOrder(
             Long userId,
             String authorization,
@@ -126,83 +123,29 @@ public class    OrderService {
         // 6. Save order and its items
         Order savedOrder = orderPersistenceService.saveOrder(order);
 
-        // 7. Prepare payment request
-        PaymentRequest paymentRequest = new PaymentRequest();
-        paymentRequest.setOrderId(savedOrder.getId());
-        paymentRequest.setAmount(savedOrder.getTotalAmount());
-        paymentRequest.setPaymentMethod(paymentMethod);
-
-        // 8. Generate and persist idempotency key
+        // 7. Generate idempotency key
         String idempotencyKey =
                 "order-" + savedOrder.getId() + "-payment";
 
+        // 8. Set initial payment status
         savedOrder.setIdempotencyKey(idempotencyKey);
         savedOrder.setPaymentStatus(PaymentStatus.PENDING);
 
         orderPersistenceService.updateOrder(savedOrder);
 
-        // 9. Call Payment Service through Circuit Breaker
-        PaymentResponse paymentResponse =
-                paymentCircuitBreakerService.processPayment(
-                        paymentRequest,
-                        idempotencyKey
-                );
+        // 9. Create Kafka event
+        OrderCreatedEvent event = new OrderCreatedEvent(
+                savedOrder.getId(),
+                savedOrder.getUserId(),
+                savedOrder.getTotalAmount(),
+                savedOrder.getStatus().name(),
+                paymentMethod
+        );
 
-        // 10. Handle payment response
-        if (paymentResponse.getStatus() == PaymentStatus.SUCCESS) {
+        // 10. Publish event to Kafka
+        orderEventProducer.publishOrderCreatedEvent(event);
 
-            // 1. Update payment and order status in the database
-            savedOrder = orderPersistenceService.updatePaymentDetails(
-                    savedOrder.getId(),
-                    PaymentStatus.SUCCESS,
-                    OrderStatus.CONFIRMED
-            );
-
-            // 2. Create Kafka event
-            OrderCreatedEvent event = new OrderCreatedEvent(
-                    savedOrder.getId(),
-                    savedOrder.getUserId(),
-                    savedOrder.getTotalAmount(),
-                    savedOrder.getStatus().name()
-            );
-
-            // 3. Publish event to Kafka
-            orderEventProducer.publishOrderCreatedEvent(event);
-
-        } else if (paymentResponse.getStatus() == PaymentStatus.FAILED) {
-
-            // Record payment failure first
-            orderPersistenceService.updatePaymentDetails(
-                    savedOrder.getId(),
-                    PaymentStatus.FAILED,
-                    OrderStatus.CREATED
-            );
-
-            // Release all reserved stock
-            for (ReservedStock reservedStock : reservedStocks) {
-                catalogClient.releaseStock(
-                        reservedStock.productId(),
-                        reservedStock.quantity()
-                );
-            }
-
-            // Cancel only after stock release succeeds
-            orderPersistenceService.updateOrderStatus(
-                    savedOrder.getId(),
-                    OrderStatus.CANCELLED
-            );
-
-            savedOrder.setPaymentStatus(PaymentStatus.FAILED);
-            savedOrder.setStatus(OrderStatus.CANCELLED);
-
-        } else {
-
-            throw new IllegalStateException(
-                    "Unexpected payment status received"
-            );
-        }
-
-        // 11. Clear cart after payment handling
+        // 11. Clear cart after publishing event
         for (CartItem item : new ArrayList<>(cart.getItems())) {
             cart.removeItem(item);
         }
