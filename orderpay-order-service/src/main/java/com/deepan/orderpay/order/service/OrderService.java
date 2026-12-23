@@ -23,6 +23,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+//Kafka
+import com.deepan.orderpay.order.event.OrderCreatedEvent;
+import com.deepan.orderpay.order.producer.OrderEventProducer;
+
 @Service
 public class    OrderService {
 
@@ -31,19 +35,22 @@ public class    OrderService {
     private final CatalogClient catalogClient;
     private final PaymentCircuitBreakerService paymentCircuitBreakerService;
     private final OrderPersistenceService orderPersistenceService;
+    private final OrderEventProducer orderEventProducer;
 
     public OrderService(
             OrderRepository orderRepository,
             CartRepository cartRepository,
             CatalogClient catalogClient,
             PaymentCircuitBreakerService paymentCircuitBreakerService,
-            OrderPersistenceService orderPersistenceService) {
+            OrderPersistenceService orderPersistenceService,
+            OrderEventProducer orderEventProducer) {
 
         this.orderRepository = orderRepository;
         this.cartRepository = cartRepository;
         this.catalogClient = catalogClient;
         this.paymentCircuitBreakerService = paymentCircuitBreakerService;
         this.orderPersistenceService = orderPersistenceService;
+        this.orderEventProducer = orderEventProducer;
     }
 
     // Place order and process payment
@@ -144,14 +151,23 @@ public class    OrderService {
         // 10. Handle payment response
         if (paymentResponse.getStatus() == PaymentStatus.SUCCESS) {
 
-            orderPersistenceService.updatePaymentDetails(
+            // 1. Update payment and order status in the database
+            savedOrder = orderPersistenceService.updatePaymentDetails(
                     savedOrder.getId(),
                     PaymentStatus.SUCCESS,
                     OrderStatus.CONFIRMED
             );
 
-            savedOrder.setPaymentStatus(PaymentStatus.SUCCESS);
-            savedOrder.setStatus(OrderStatus.CONFIRMED);
+            // 2. Create Kafka event
+            OrderCreatedEvent event = new OrderCreatedEvent(
+                    savedOrder.getId(),
+                    savedOrder.getUserId(),
+                    savedOrder.getTotalAmount(),
+                    savedOrder.getStatus().name()
+            );
+
+            // 3. Publish event to Kafka
+            orderEventProducer.publishOrderCreatedEvent(event);
 
         } else if (paymentResponse.getStatus() == PaymentStatus.FAILED) {
 
@@ -196,7 +212,7 @@ public class    OrderService {
 
         // 12. Convert Order into response DTO
         List<OrderItemResponse> itemResponses =
-                savedOrder.getItems().stream()
+                order.getItems().stream()
                         .map(item -> new OrderItemResponse(
                                 item.getProductId(),
                                 item.getProductName(),
