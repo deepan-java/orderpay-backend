@@ -129,11 +129,13 @@
         @PostMapping("/{id}/stock-releases")
         public ResponseEntity<StockReleaseResponse> releaseStock(
                 @PathVariable Long id,
+                @RequestHeader("Idempotency-Key") String idempotencyKey,
                 @Valid @RequestBody StockReleaseRequest request) {
             return ResponseEntity.ok(
                     productService.releaseStockAtomic(
                             id,
-                            request.quantity()
+                            request.quantity(),
+                            idempotencyKey
                     )
             );
         }

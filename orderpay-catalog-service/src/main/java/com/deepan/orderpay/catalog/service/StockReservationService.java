@@ -22,7 +22,7 @@ public class StockReservationService {
 
         for (int attempt = 1; ; attempt++) {
             try {
-                return productService.reserveStock(
+                return productService.reserveStockAtomic(
                         productId, quantity
                 );
             } catch (OptimisticLockingFailureException ex) {

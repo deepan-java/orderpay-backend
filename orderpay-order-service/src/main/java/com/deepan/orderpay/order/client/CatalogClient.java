@@ -70,18 +70,16 @@ public class CatalogClient {
     // Release stock using internal service authentication
     public StockReleaseResponse releaseStock(
             Long productId,
-            int quantity) {
-
+            int quantity,
+            String idempotencyKey) {
         HttpHeaders headers = new HttpHeaders();
         headers.set("X-Internal-Service-Key", internalServiceKey);
+        headers.set("Idempotency-Key", idempotencyKey);
         headers.setContentType(MediaType.APPLICATION_JSON);
-
         StockReleaseRequest body =
                 new StockReleaseRequest(quantity);
-
         HttpEntity<StockReleaseRequest> request =
                 new HttpEntity<>(body, headers);
-
         return restTemplate.postForObject(
                 "http://localhost:8081/api/v1/products/{id}/stock-releases",
                 request,

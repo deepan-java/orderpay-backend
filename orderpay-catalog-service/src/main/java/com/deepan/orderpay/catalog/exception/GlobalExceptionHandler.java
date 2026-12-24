@@ -112,4 +112,18 @@ public class GlobalExceptionHandler {
                 null
         );
     }
+
+    @ExceptionHandler(InsufficientStockException.class)
+    public ResponseEntity<ApiError> handleInsufficientStock(
+            InsufficientStockException ex,
+            HttpServletRequest request) {
+        log.warn("Insufficient stock: {}", ex.getMessage());
+        return build(
+                HttpStatus.CONFLICT,
+                "INSUFFICIENT_STOCK",
+                ex.getMessage(),
+                request,
+                null
+        );
+    }
 }

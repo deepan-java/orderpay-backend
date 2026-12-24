@@ -42,6 +42,11 @@ public class Order {
     @Column(name = "idempotency_key", unique = true, length = 100)
     private String idempotencyKey;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "stock_compensation_status")
+    private StockCompensationStatus stockCompensationStatus =
+            StockCompensationStatus.NOT_REQUIRED;
+
     @JsonManagedReference
     @OneToMany(
             mappedBy = "order",

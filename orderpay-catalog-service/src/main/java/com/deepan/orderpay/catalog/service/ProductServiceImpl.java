@@ -4,6 +4,7 @@ import com.deepan.orderpay.catalog.aop.Audit;
 import com.deepan.orderpay.catalog.dto.*;
 import com.deepan.orderpay.catalog.entity.Category;
 import com.deepan.orderpay.catalog.entity.Product;
+import com.deepan.orderpay.catalog.entity.StockReleaseOperation;
 import com.deepan.orderpay.catalog.exception.InsufficientStockException;
 import com.deepan.orderpay.catalog.exception.InvalidRequestException;
 import com.deepan.orderpay.catalog.exception.ResourceNotFoundException;
@@ -18,6 +19,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.deepan.orderpay.catalog.entity.StockReleaseOperation;
+import com.deepan.orderpay.catalog.repository.StockReleaseOperationRepository;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -31,6 +34,8 @@ public class ProductServiceImpl implements ProductService {
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
     private final ProductMapper productMapper;
+    private final StockReleaseOperationRepository stockReleaseOperationRepository;
+
 
     @Audit(action = "product.create")
     @Override
@@ -299,12 +304,40 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     public StockReleaseResponse releaseStockAtomic(
             Long id,
-            int quantity) {
+            int quantity,
+            String idempotencyKey) {
         if (quantity <= 0) {
             throw new InvalidRequestException(
                     "quantity must be positive"
             );
         }
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new InvalidRequestException(
+                    "Idempotency-Key must not be empty"
+            );
+        }
+        // 1. Check whether this operation was already processed
+        var existingOperation =
+                stockReleaseOperationRepository
+                        .findByIdempotencyKey(idempotencyKey);
+        if (existingOperation.isPresent()) {
+            StockReleaseOperation operation = existingOperation.get();
+            // 2. Prevent reusing the same key for different details
+            if (!operation.getProductId().equals(id)
+                    || !operation.getQuantity().equals(quantity)) {
+
+                throw new InvalidRequestException(
+                        "Idempotency key already used with different request details"
+                );
+            }
+            // 3. Return the existing result without increasing stock again
+            return new StockReleaseResponse(
+                    Math.toIntExact(id),
+                    quantity,
+                    productRepository.findStockById(id)
+            );
+        }
+        // 4. Increase stock atomically
         int updated = productRepository.incrementStock(
                 id,
                 quantity,
@@ -313,8 +346,15 @@ public class ProductServiceImpl implements ProductService {
         if (updated == 0) {
             throw new ResourceNotFoundException("Product", id);
         }
-        int remainingStock =
-                productRepository.findStockById(id);
+        // 5. Save the operation record in the same transaction
+        StockReleaseOperation operation = new StockReleaseOperation();
+        operation.setIdempotencyKey(idempotencyKey);
+        operation.setProductId(id);
+        operation.setQuantity(quantity);
+        operation.setCreatedAt(Instant.now());
+        stockReleaseOperationRepository.save(operation);
+        // 6. Get updated stock
+        int remainingStock = productRepository.findStockById(id);
         return new StockReleaseResponse(
                 Math.toIntExact(id),
                 quantity,

@@ -25,6 +25,6 @@ public interface ProductService {
             Long id, int quantity);
     StockReservationResponse reserveStockAtomic(
             Long id, int quantity);
-    StockReleaseResponse releaseStockAtomic(Long id, int quantity);
+    StockReleaseResponse releaseStockAtomic(Long id, int quantity,String idempotencyKey);
 
 }
