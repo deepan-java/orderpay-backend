@@ -28,6 +28,11 @@ public class OrderEventConsumer {
     @KafkaListener(topics = "order-created", groupId = "payment-service-group")
     public void consumeOrderCreatedEvent(OrderCreatedEvent event) {
 
+        if (Long.valueOf(9001L).equals(event.orderId())) {
+            System.out.println("Simulating temporary technical failure...");
+            throw new RuntimeException("Temporary payment database failure");
+        }
+
         System.out.println("Received Order Created Event");
         System.out.println("Order ID: " + event.orderId());
         System.out.println("User ID: " + event.userId());

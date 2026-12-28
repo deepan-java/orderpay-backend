@@ -31,6 +31,11 @@ public class PaymentResultConsumer {
     )
     public void consumePaymentResult(PaymentResultEvent event) {
 
+        if (event.orderId() == 9002L) {
+            System.out.println("Simulating temporary Order Service failure...");
+            throw new RuntimeException("Temporary order database failure");
+        }
+
         System.out.println("Received Payment Result Event");
 
         System.out.println("Payment ID: " + event.paymentId());
