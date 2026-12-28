@@ -1,3 +1,4 @@
+
 package com.deepan.orderpay.order.consumer;
 
 import com.deepan.orderpay.order.client.CatalogClient;
@@ -21,6 +22,7 @@ public class PaymentResultConsumer {
     public PaymentResultConsumer(
             OrderPersistenceService orderPersistenceService,
             CatalogClient catalogClient) {
+
         this.orderPersistenceService = orderPersistenceService;
         this.catalogClient = catalogClient;
     }
@@ -31,61 +33,124 @@ public class PaymentResultConsumer {
     )
     public void consumePaymentResult(PaymentResultEvent event) {
 
-        if (event.orderId() == 9002L) {
-            System.out.println("Simulating temporary Order Service failure...");
-            throw new RuntimeException("Temporary order database failure");
-        }
-
         System.out.println("Received Payment Result Event");
-
-        System.out.println("Payment ID: " + event.paymentId());
         System.out.println("Order ID: " + event.orderId());
         System.out.println("Payment Status: " + event.status());
 
+        // =========================================
+        // 1. HANDLE SUCCESS PAYMENT
+        // =========================================
+
         if ("SUCCESS".equals(event.status())) {
 
-            orderPersistenceService.updatePaymentDetails(
-                    event.orderId(),
-                    PaymentStatus.SUCCESS,
-                    OrderStatus.CONFIRMED
-            );
+            boolean updated =
+                    orderPersistenceService.applyPaymentResult(
+                            event.orderId(),
+                            PaymentStatus.SUCCESS,
+                            OrderStatus.CONFIRMED
+                    );
+
+            if (!updated) {
+
+                System.out.println(
+                        "Duplicate or already processed SUCCESS event. Ignoring."
+                );
+
+                return;
+            }
 
             System.out.println("Order CONFIRMED successfully");
 
-        } else if ("FAILED".equals(event.status())) {
-            // 1. Update order and payment status
-            orderPersistenceService.updatePaymentDetails(
-                    event.orderId(),
-                    PaymentStatus.FAILED,
-                    OrderStatus.CANCELLED
+            return;
+        }
+
+        // =========================================
+        // 2. HANDLE FAILED PAYMENT
+        // =========================================
+
+        if ("FAILED".equals(event.status())) {
+
+            // Start compensation for the first delivery,
+            // or resume compensation for a retry.
+
+            boolean compensationStarted =
+                    orderPersistenceService
+                            .prepareFailedPaymentCompensation(
+                                    event.orderId()
+                            );
+
+            if (!compensationStarted) {
+
+                System.out.println(
+                        "Stock compensation already completed. Ignoring duplicate."
+                );
+
+                return;
+            }
+
+            System.out.println(
+                    "Order CANCELLED due to payment failure"
             );
-            System.out.println("Order CANCELLED due to payment failure");
-            // 2. Retrieve all order items
+
+            System.out.println(
+                    "Starting or resuming stock compensation"
+            );
+
+            // =========================================
+            // 3. RETRIEVE ORDER ITEMS
+            // =========================================
+
             List<StockReleaseItem> items =
                     orderPersistenceService.getStockReleaseItems(
                             event.orderId()
                     );
-            // 3. Release reserved stock for every product
+
+            // =========================================
+            // 4. RELEASE STOCK PRODUCT BY PRODUCT
+            // =========================================
+
             for (StockReleaseItem item : items) {
+
                 String idempotencyKey =
                         "order-" + event.orderId()
                                 + "-product-" + item.productId()
                                 + "-stock-release";
+
                 catalogClient.releaseStock(
                         item.productId(),
                         item.quantity(),
                         idempotencyKey
                 );
+
                 System.out.println(
                         "Stock released for Product ID: "
                                 + item.productId()
                                 + ", Quantity: "
                                 + item.quantity()
-                                + ", Idempotency Key: "
-                                + idempotencyKey
                 );
             }
-            System.out.println("Saga compensation completed");
+
+            // =========================================
+            // 5. MARK COMPENSATION COMPLETED
+            // =========================================
+
+            orderPersistenceService.completeStockCompensation(
+                    event.orderId()
+            );
+
+            System.out.println(
+                    "Saga compensation completed successfully"
+            );
+
+            return;
         }
+
+        // =========================================
+        // 6. UNKNOWN PAYMENT STATUS
+        // =========================================
+
+        throw new IllegalArgumentException(
+                "Unknown payment status: " + event.status()
+        );
     }
 }

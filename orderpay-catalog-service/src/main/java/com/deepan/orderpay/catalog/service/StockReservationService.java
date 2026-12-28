@@ -1,5 +1,6 @@
 package com.deepan.orderpay.catalog.service;
 
+import com.deepan.orderpay.catalog.dto.StockReleaseResponse;
 import com.deepan.orderpay.catalog.dto.StockReservationResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,5 +48,16 @@ public class StockReservationService {
                     "Interrupted while retrying", ex
             );
         }
+    }
+    public StockReleaseResponse releaseStock(
+            Long productId,
+            int quantity,
+            String idempotencyKey) {
+
+        return productService.releaseStockAtomic(
+                productId,
+                quantity,
+                idempotencyKey
+        );
     }
 }

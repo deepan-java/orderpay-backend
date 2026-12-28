@@ -21,6 +21,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.deepan.orderpay.catalog.entity.StockReleaseOperation;
 import com.deepan.orderpay.catalog.repository.StockReleaseOperationRepository;
+import java.util.concurrent.atomic.AtomicBoolean;
+import lombok.extern.slf4j.Slf4j;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -28,6 +30,7 @@ import java.util.List;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 @Transactional(readOnly = true)
 public class ProductServiceImpl implements ProductService {
 
@@ -330,6 +333,7 @@ public class ProductServiceImpl implements ProductService {
                         "Idempotency key already used with different request details"
                 );
             }
+            // 3. Return the existing result without increasing stock again
             // 3. Return the existing result without increasing stock again
             return new StockReleaseResponse(
                     Math.toIntExact(id),
