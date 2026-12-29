@@ -13,6 +13,7 @@ import com.deepan.orderpay.catalog.repository.CategoryRepository;
 import com.deepan.orderpay.catalog.repository.ProductRepository;
 import com.deepan.orderpay.catalog.specification.ProductSpecifications;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -23,6 +24,10 @@ import com.deepan.orderpay.catalog.entity.StockReleaseOperation;
 import com.deepan.orderpay.catalog.repository.StockReleaseOperationRepository;
 import java.util.concurrent.atomic.AtomicBoolean;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -38,7 +43,7 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryRepository categoryRepository;
     private final ProductMapper productMapper;
     private final StockReleaseOperationRepository stockReleaseOperationRepository;
-
+    private final CacheManager cacheManager;
 
     @Audit(action = "product.create")
     @Override
@@ -50,6 +55,7 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Cacheable(value = "productById", key = "#id")
     public ProductResponse getById(Long id) {
         return productMapper.toResponse(findProductOrThrow(id));
     }
@@ -121,6 +127,7 @@ public class ProductServiceImpl implements ProductService {
         Product product = findProductOrThrow(id);
         Category category = findCategoryOrThrow(request.categoryId());
         productMapper.updateEntity(product, request, category);
+        evictProductCacheAfterCommit(id);
         return productMapper.toResponse(product);   // no save() needed: dirty checking
     }
 
@@ -129,6 +136,7 @@ public class ProductServiceImpl implements ProductService {
     @Transactional
     public void delete(Long id) {
         productRepository.delete(findProductOrThrow(id));
+        evictProductCacheAfterCommit(id);
     }
 
     @Audit(action = "product.patch")
@@ -161,6 +169,7 @@ public class ProductServiceImpl implements ProductService {
         if (!changed) {
             throw new InvalidRequestException("At least one field must be provided");
         }
+        evictProductCacheAfterCommit(id);
         return productMapper.toResponse(product);   // dirty checking writes the UPDATE
     }
 
@@ -230,7 +239,7 @@ public class ProductServiceImpl implements ProductService {
                 categoryId,
                 factor,
                 Instant.now());
-
+        clearProductCacheAfterCommit();
         return new PriceAdjustmentResult(categoryId, updated);
     }
 
@@ -245,6 +254,7 @@ public class ProductServiceImpl implements ProductService {
     public StockReservationResponse reserveStock(Long id, int quantity) {
         Product product = findProductOrThrow(id);
         product.reserve(quantity);           // dirty checking writes the UPDATE at commit
+        evictProductCacheAfterCommit(id);
         return new StockReservationResponse(product.getId(), quantity, product.getStockQuantity());
     }
 
@@ -258,6 +268,7 @@ public class ProductServiceImpl implements ProductService {
                         () -> new ResourceNotFoundException("Product", id)
                 );
         product.reserve(quantity);
+        evictProductCacheAfterCommit(id);
         return new StockReservationResponse(
                 product.getId(),
                 quantity,
@@ -283,7 +294,7 @@ public class ProductServiceImpl implements ProductService {
 
         if (updated == 1) {
             int remainingStock = productRepository.findStockById(id);
-
+            evictProductCacheAfterCommit(id);
             return new StockReservationResponse(
                     Math.toIntExact(id),
                     quantity,
@@ -350,6 +361,7 @@ public class ProductServiceImpl implements ProductService {
         if (updated == 0) {
             throw new ResourceNotFoundException("Product", id);
         }
+        evictProductCacheAfterCommit(id);
         // 5. Save the operation record in the same transaction
         StockReleaseOperation operation = new StockReleaseOperation();
         operation.setIdempotencyKey(idempotencyKey);
@@ -364,6 +376,46 @@ public class ProductServiceImpl implements ProductService {
                 quantity,
                 remainingStock
         );
+    }
+
+    private void evictProductCacheAfterCommit(Long productId) {
+        Cache cache = cacheManager.getCache("productById");
+        if (cache == null) {
+            return;
+        }
+        Runnable eviction = () -> cache.evict(productId);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            eviction.run();
+                        }
+                    }
+            );
+        } else {
+            eviction.run();
+        }
+    }
+
+    private void clearProductCacheAfterCommit() {
+        Cache cache = cacheManager.getCache("productById");
+        if (cache == null) {
+            return;
+        }
+        Runnable eviction = cache::clear;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            eviction.run();
+                        }
+                    }
+            );
+        } else {
+            eviction.run();
+        }
     }
 
 }
