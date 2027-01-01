@@ -91,6 +91,13 @@
 		</dependency>
 
 
+		<!-- Redis support for JWT token blacklisting -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-data-redis</artifactId>
+		</dependency>
+
+
 
 	</dependencies>
 

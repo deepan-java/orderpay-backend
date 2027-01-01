@@ -9,6 +9,8 @@ import com.deepan.orderpay.auth.repository.UserRepository;
 import com.deepan.orderpay.auth.security.IssuedToken;
 
 import com.deepan.orderpay.auth.security.JwtService;
+import com.deepan.orderpay.auth.security.TokenBlacklistService;
+import com.deepan.orderpay.auth.security.TokenClaims;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -28,6 +30,7 @@ public class LoginService {
     private final UserRepository userRepository;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
+    private final TokenBlacklistService tokenBlacklistService;
 
     public TokenResponse login(LoginRequest request) {
 
@@ -71,8 +74,18 @@ public class LoginService {
         );
     }
 
-    public void logout(String refreshToken) {
+    public void logout(String refreshToken,String accessToken) {
+        // 1. Validate the access token and extract its claims
+        TokenClaims claims = jwtService.parse(accessToken);
+
+        // 2. Revoke the refresh-token family
         refreshTokenService.revoke(refreshToken);
+
+        // 3. Blacklist the access token in Redis
+        tokenBlacklistService.blacklistToken(
+                claims.tokenId(),
+                claims.expiresAt()
+        );
     }
 
     private TokenResponse tokensFor(

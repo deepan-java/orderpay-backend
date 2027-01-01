@@ -66,9 +66,16 @@ public class AuthController {
 
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(
-            @Valid @RequestBody RefreshRequest request
+            @Valid @RequestBody RefreshRequest request,
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false)
+            String authorizationHeader
     ) {
-        loginService.logout(request.refreshToken());
+        // Extract the access token
+        String accessToken = authorizationHeader.substring(7).trim();
+        loginService.logout(
+                request.refreshToken(),
+                accessToken
+        );
         return ResponseEntity.noContent().build();
     }
 
