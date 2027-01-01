@@ -41,3 +41,8 @@ app:
     jwt:
       secret: ${JWT_SECRET}
       issuer: orderpay-auth-service
+
+  rate-limit:
+    login:
+      max-requests: 5
+      window-seconds: 60
