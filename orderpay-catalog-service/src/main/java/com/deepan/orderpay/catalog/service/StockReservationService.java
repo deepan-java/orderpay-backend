@@ -1,7 +1,10 @@
+
 package com.deepan.orderpay.catalog.service;
 
 import com.deepan.orderpay.catalog.dto.StockReleaseResponse;
 import com.deepan.orderpay.catalog.dto.StockReservationResponse;
+import com.deepan.orderpay.catalog.exception.StockLockUnavailableException;
+import com.deepan.orderpay.catalog.lock.RedisDistributedLockService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -18,20 +21,51 @@ public class StockReservationService {
 
     private final ProductService productService;
 
+    private final RedisDistributedLockService lockService;
+
     public StockReservationResponse reserve(
             Long productId, int quantity) {
 
-        for (int attempt = 1; ; attempt++) {
-            try {
-                return productService.reserveStockAtomic(
-                        productId, quantity
-                );
-            } catch (OptimisticLockingFailureException ex) {
-                if (attempt >= MAX_ATTEMPTS) {
-                    throw ex;
-                }
+        // Step 1: Try to acquire the Redis lock.
+        String lockToken = lockService.acquireLock(productId);
 
-                pause(attempt);
+        // Step 2: Reject if another request owns the lock.
+        if (lockToken == null) {
+            throw new StockLockUnavailableException(productId);
+        }
+
+        try {
+
+            // Step 3: Execute existing stock reservation logic.
+            for (int attempt = 1; ; attempt++) {
+                try {
+                    return productService.reserveStockAtomic(
+                            productId, quantity
+                    );
+
+                } catch (OptimisticLockingFailureException ex) {
+
+                    if (attempt >= MAX_ATTEMPTS) {
+                        throw ex;
+                    }
+
+                    pause(attempt);
+                }
+            }
+
+        } finally {
+
+            // Step 4: Release only our own lock.
+            try {
+                lockService.releaseLock(productId, lockToken);
+
+            } catch (RuntimeException ex) {
+                log.error(
+                        "Failed to release stock lock for product {}. "
+                                + "The lock will expire through its TTL.",
+                        productId,
+                        ex
+                );
             }
         }
     }
@@ -44,11 +78,13 @@ public class StockReservationService {
             );
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+
             throw new IllegalStateException(
                     "Interrupted while retrying", ex
             );
         }
     }
+
     public StockReleaseResponse releaseStock(
             Long productId,
             int quantity,

@@ -27,7 +27,11 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.NOT_FOUND, ex.getErrorCode(), ex.getMessage(), request, null);
     }
 
-    @ExceptionHandler({DuplicateResourceException.class, ResourceInUseException.class})
+    @ExceptionHandler({
+            DuplicateResourceException.class,
+            ResourceInUseException.class,
+            StockLockUnavailableException.class
+    })
     public ResponseEntity<ApiError> handleConflict(BusinessException ex, HttpServletRequest request) {
         log.warn("Conflict: {}", ex.getMessage());
         return build(HttpStatus.CONFLICT, ex.getErrorCode(), ex.getMessage(), request, null);
