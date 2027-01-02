@@ -28,6 +28,8 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import java.time.Duration;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -44,6 +46,8 @@ public class ProductServiceImpl implements ProductService {
     private final ProductMapper productMapper;
     private final StockReleaseOperationRepository stockReleaseOperationRepository;
     private final CacheManager cacheManager;
+    private final StringRedisTemplate redisTemplate;
+    private final ProductCacheService productCacheService;
 
     @Audit(action = "product.create")
     @Override
@@ -51,16 +55,46 @@ public class ProductServiceImpl implements ProductService {
     public ProductResponse create(ProductRequest request) {
         Category category = findCategoryOrThrow(request.categoryId());
         Product saved = productRepository.save(productMapper.toEntity(request, category));
+        evictNegativeCacheAfterCommit(String.valueOf(saved.getId()));
         return productMapper.toResponse(saved);
     }
 
     @Override
-    @Cacheable(value = "productById", key = "#id")
     public ProductResponse getById(Long id) {
-        return productMapper.toResponse(findProductOrThrow(id));
+
+        String negativeCacheKey = NEGATIVE_CACHE_PREFIX + id;
+
+        // Step 1: Check negative cache.
+        String cachedValue = redisTemplate.opsForValue()
+                .get(negativeCacheKey);
+
+        if (NOT_FOUND.equals(cachedValue)) {
+            throw new ResourceNotFoundException("Product", id);
+        }
+
+        // Step 2: Use distributed-lock-based cache loading.
+        try {
+            return productCacheService.getOrLoad(id);
+
+        } catch (ResourceNotFoundException ex) {
+
+            // Step 3: Cache the missing product.
+            redisTemplate.opsForValue()
+                    .set(negativeCacheKey, NOT_FOUND, NEGATIVE_CACHE_TTL);
+
+            throw ex;
+        }
     }
 
     private static final List<String> SORTABLE_FIELDS = List.of("id", "name", "price", "stockQuantity");
+
+    private static final String NEGATIVE_CACHE_PREFIX =
+            "negative:product:";
+
+    private static final String NOT_FOUND = "NOT_FOUND";
+
+    private static final Duration NEGATIVE_CACHE_TTL =
+            Duration.ofSeconds(60);
 
     @Override
     public PageResponse<ProductResponse> search(
@@ -413,6 +447,27 @@ public class ProductServiceImpl implements ProductService {
                         }
                     }
             );
+        } else {
+            eviction.run();
+        }
+    }
+
+    private void evictNegativeCacheAfterCommit(String productId) {
+
+        Runnable eviction = () ->
+                redisTemplate.delete(NEGATIVE_CACHE_PREFIX + productId);
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            eviction.run();
+                        }
+                    }
+            );
+
         } else {
             eviction.run();
         }

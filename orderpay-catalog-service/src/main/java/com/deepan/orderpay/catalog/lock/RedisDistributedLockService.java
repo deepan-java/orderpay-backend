@@ -2,6 +2,7 @@
 package com.deepan.orderpay.catalog.lock;
 
 import java.time.Duration;
+import java.util.Collections;
 import java.util.UUID;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -29,9 +30,14 @@ public class RedisDistributedLockService {
         this.redisTemplate = redisTemplate;
     }
 
+    // Existing stock-lock method
     public String acquireLock(Long productId) {
-
         String lockKey = "lock:stock:product:" + productId;
+        return acquireLock(lockKey);
+    }
+
+    // New generic lock method
+    public String acquireLock(String lockKey) {
 
         String lockToken = UUID.randomUUID().toString();
 
@@ -49,11 +55,19 @@ public class RedisDistributedLockService {
         return lockToken;
     }
 
+    // Existing stock-lock method
     public void releaseLock(
             Long productId,
             String lockToken) {
 
         String lockKey = "lock:stock:product:" + productId;
+        releaseLock(lockKey, lockToken);
+    }
+
+    // New generic release method
+    public void releaseLock(
+            String lockKey,
+            String lockToken) {
 
         DefaultRedisScript<Long> script =
                 new DefaultRedisScript<>();
@@ -63,7 +77,7 @@ public class RedisDistributedLockService {
 
         redisTemplate.execute(
                 script,
-                java.util.Collections.singletonList(lockKey),
+                Collections.singletonList(lockKey),
                 lockToken
         );
     }
